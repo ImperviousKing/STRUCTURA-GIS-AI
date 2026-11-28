@@ -21,3 +21,4 @@ ml/data/smoke_runs.jsonl
 ml/data/smoke_runs.failed.json
 ml/models/*.joblib
 ml/models/*.cbm
+!ml/models/catboost.cbm
