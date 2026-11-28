@@ -1,0 +1,54 @@
+{
+  "csv_rows": 3888,
+  "columns": [
+    "Location",
+    "Structure",
+    "Hazard",
+    "Soil",
+    "Length",
+    "Width",
+    "Stories",
+    "Area"
+  ],
+  "missing_values": {
+    "Location": 0,
+    "Structure": 0,
+    "Hazard": 0,
+    "Soil": 0,
+    "Length": 0,
+    "Width": 0,
+    "Stories": 0,
+    "Area": 0
+  },
+  "category_counts": {
+    "Location": {
+      "Cantil-e": 1944,
+      "Talay": 1944
+    },
+    "Structure": {
+      "Circular": 648,
+      "L-shape": 648,
+      "Rectangle": 648,
+      "Square": 648,
+      "T-shape": 648,
+      "U-shape": 648
+    },
+    "Hazard": {
+      "Combined": 1296,
+      "Horizontal": 1296,
+      "Vertical": 1296
+    },
+    "Soil": {
+      "Clay": 1296,
+      "Loam": 1296,
+      "Sand": 1296
+    }
+  },
+  "duplicate_rows": 0,
+  "invalid_dimensions": [],
+  "eligible_rows_all_six_structures": 3888,
+  "unique_base_load_case_rows": 3671,
+  "unique_base_configurations_all_shapes": 3077,
+  "complete_matched_six_shape_base_sets": 64,
+  "usable_note": "Matches require fixed Location, Soil, Length, Width, and Stories for all six structures and all 3 hazards."
+}

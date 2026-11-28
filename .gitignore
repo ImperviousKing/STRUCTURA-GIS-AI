@@ -12,3 +12,12 @@ __pycache__/
 
 # Editor settings
 .vscode/
+
+# Generated offline ML data and model binaries
+ml/data/simulator_cache.json
+ml/data/labeled_runs.jsonl
+ml/data/labeled_runs.failed.json
+ml/data/smoke_runs.jsonl
+ml/data/smoke_runs.failed.json
+ml/models/*.joblib
+ml/models/*.cbm

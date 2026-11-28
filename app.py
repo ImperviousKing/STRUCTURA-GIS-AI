@@ -1,8 +1,11 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 import numpy as np
 from pathlib import Path
+import json
+import joblib
+import pandas as pd
 from sklearn.ensemble import ExtraTreesRegressor
 from sklearn.model_selection import train_test_split
 
@@ -11,9 +14,9 @@ class Config(BaseModel):
     shape: str='square'
     width: float=Field(12,ge=4,le=40)
     length: float=Field(12,ge=4,le=40)
-    area: float=Field(144,ge=16,le=900)
+    area: float=Field(144,ge=16,le=1600)
     stories: int=Field(3,ge=1,le=8)
-    height: float=Field(3,ge=2.5,le=5)
+    height: float=Field(3,ge=2.5,le=5.5)
     soil: str='loam'
     mode: str='horizontal'
     pga: float=Field(.3,ge=0,le=1.5)
@@ -22,6 +25,29 @@ class Config(BaseModel):
     frequency: float=Field(1,ge=.3,le=4)
     duration: float=Field(5,ge=1,le=15)
     normalize: bool=True
+
+    @model_validator(mode='after')
+    def derive_target_area(self):
+        self.area=self.width*self.length
+        return self
+
+class BestStructureRequest(BaseModel):
+    location: str=Field('Talay',pattern='^(Talay|Cantil-e)$')
+    width: float=Field(12,ge=4,le=40)
+    length: float=Field(12,ge=4,le=40)
+    area: float=Field(144,ge=16,le=1600)
+    stories: int=Field(3,ge=1,le=8)
+    height: float=Field(3,ge=2.5,le=5.5)
+    soil: str='loam'
+    mode: str='horizontal'
+    pga: float=Field(.3,ge=0,le=1.5)
+    vertical: float=Field(.15,ge=0,le=1.5)
+    normalize: bool=True
+
+    @model_validator(mode='after')
+    def derive_target_area(self):
+        self.area=self.width*self.length
+        return self
 SHAPES=['square','rectangle','L','T','U','circular']
 def outline(c):
     p={'square':[[-1,-1],[1,-1],[1,1],[-1,1]],'rectangle':[[-1,-1],[1,-1],[1,1],[-1,1]],'L':[[-1,-1],[1,-1],[1,0],[0,0],[0,1],[-1,1]],'T':[[-1,-1],[1,-1],[1,-.3],[.35,-.3],[.35,1],[-.35,1],[-.35,-.3],[-1,-.3]],'U':[[-1,-1],[1,-1],[1,1],[.45,1],[.45,-.35],[-.45,-.35],[-.45,1],[-1,1]],'circular':[[np.cos(t),np.sin(t)] for t in np.linspace(0,2*np.pi,32,endpoint=False)]}[c.shape]
@@ -90,6 +116,133 @@ def run(c:Config):
 @app.post('/api/compare')
 def compare(c:Config):
     return [simulate(c.model_copy(update={'shape':s}),False) for s in SHAPES]
+@app.post('/api/best-structure')
+def best_structure(req:BestStructureRequest):
+    model_dir=Path(__file__).parent/'ml/models'
+    story_model_path=model_dir/'story_random_forest.joblib'
+    report_path=model_dir/'training_report.json'
+    if not story_model_path.exists():
+        raise HTTPException(503,'CSV-derived story-response model has not been generated.')
+    if not report_path.exists():
+        raise HTTPException(503,'Offline model training report has not been generated.')
+    if req.soil not in ['loam','clay','sand']:
+        raise HTTPException(400,'Unknown soil classification')
+    try:
+        report=json.loads(report_path.read_text())
+        selected_model=report.get('selected_model')
+        if selected_model=='catboost':
+            from catboost import CatBoostRegressor
+            model_path=model_dir/'catboost.cbm'
+            if not model_path.exists():
+                raise HTTPException(503,'Selected CatBoost model has not been generated.')
+            model=CatBoostRegressor()
+            model.load_model(str(model_path))
+        elif selected_model=='random_forest':
+            model_path=model_dir/'random_forest.joblib'
+            if not model_path.exists():
+                raise HTTPException(503,'Selected Random Forest model has not been generated.')
+            model=joblib.load(model_path)
+        else:
+            raise HTTPException(503,'Training report does not name a supported selected model.')
+        story_model=joblib.load(story_model_path)
+    except Exception as exc:
+        if isinstance(exc,HTTPException):
+            raise
+        raise HTTPException(503,f'Offline model could not be loaded: {exc}')
+
+    rankings={}
+    for case in ('horizontal','vertical','combined'):
+        scores={}
+        for shape in ('square','rectangle','circular','L','T','U'):
+            row=pd.DataFrame([{
+                'location':req.location,
+                'soil':req.soil,
+                'length':req.length,
+                'width':req.width,
+                'stories':req.stories,
+                'area':req.length*req.width,
+                'story_height':req.height,
+                'shape':shape,
+                'load_case':case,
+            }])
+            scores[shape]=max(0.0,float(model.predict(row)[0]))
+        minimum=min(scores.values())
+        tied=[shape for shape,score in scores.items() if abs(score-minimum)<=0.0001]
+        rankings[case]={
+            'scores_pct':scores,
+            'ranking':sorted(scores,key=scores.get),
+            'preferred':tied,
+        }
+    story_predictions={}
+    for case, ranking in rankings.items():
+        best_shape=ranking['ranking'][0]
+        story_predictions[case]={
+            'shape':best_shape,
+            'tied_shapes':ranking['preferred'],
+            'stories':[],
+        }
+        for story_index in range(1,req.stories+1):
+            story_row=pd.DataFrame([{
+                'location':req.location,
+                'soil':req.soil,
+                'length':req.length,
+                'width':req.width,
+                'stories':req.stories,
+                'area':req.length*req.width,
+                'story_height':req.height,
+                'shape':best_shape,
+                'load_case':case,
+                'story_index':story_index,
+            }])
+            predicted=story_model.predict(story_row)[0]
+            story_predictions[case]['stories'].append({
+                'story':story_index,
+                'peak_horizontal_drift_pct':max(0.0,float(predicted[0])),
+                'peak_vertical_deformation_pct':max(0.0,float(predicted[1])),
+                'residual_horizontal_drift_pct':max(0.0,float(predicted[2])),
+                'residual_vertical_deformation_pct':max(0.0,float(predicted[3])),
+            })
+        story_predictions[case]['most_affected_story']=max(
+            story_predictions[case]['stories'],
+            key=lambda row: max(row['peak_horizontal_drift_pct'],
+                                row['peak_vertical_deformation_pct'])
+        )['story']
+    return {
+        'prediction_only':True,
+        'model':selected_model,
+        'target':'Residual horizontal drift',
+        'units':'percentage points',
+        'direction':'lower is better',
+        'tie_tolerance_percentage_points':0.0001,
+        'comparison_constraint':{
+            'location':req.location,
+            'soil':req.soil,
+            'length_m':req.length,
+            'width_m':req.width,
+            'stories':req.stories,
+            'story_height_m':req.height,
+            'area_m2':req.length*req.width,
+            'equal_area_normalization':req.normalize,
+            'horizontal_pga_g':0.3,
+            'vertical_pga_g':0.15,
+        },
+        'rankings':rankings,
+        'story_predictions':story_predictions,
+        'model_validation':{
+            'test_mae_percentage_points':report['test_selected']['mae'],
+            'test_selection_accuracy':report['test_selected']['selection_accuracy'],
+            'unique_winner_sets':report['test_selected']['unique_sets'],
+            'unique_winner_accuracy':report['test_selected']['unique_accuracy'],
+            'tie_caveat':f"Unique-winner test sets: {report['test_selected']['unique_sets']}.",
+            'training_examples':report['training_examples'],
+            'test_examples':report['test_examples'],
+            'test_base_designs':report['test_bases'],
+            'story_training_examples':report['story_training_examples'],
+            'story_test_mae_percentage_points':report['story_test_mae_percentage_points'],
+            'story_test_examples':report['story_test_examples'],
+        },
+        'caveat':'Independent-load-case prediction of the reduced-order simulator, not real-world safety or damage capacity. Story predictions are inferred from CSV-envelope simulations, with story-height scenarios from 2.5 to 5.5 m.',
+    }
 class Learn(BaseModel):
     rows:list[dict]
     target:Config

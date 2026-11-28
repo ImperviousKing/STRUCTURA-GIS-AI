@@ -2,3 +2,4 @@
 
 #map,#map .leaflet-interactive{cursor:crosshair}#map.leaflet-dragging,#map.leaflet-dragging *{cursor:grabbing!important}.site-tools{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}.site-tools button[aria-pressed=false]{background:#e4efec;color:#174a45}.site-tools button:disabled{cursor:not-allowed}#cursorCoords,#coords,#areaInfo{font-variant-numeric:tabular-nums}#selectionHint{color:#526970}section{border:1px solid #d9e5e2}
 .viewer{background:#fff;border:1px solid #d9e5e2}.scale{margin:10px 0;font-size:12px}.rainbow{height:12px;background:linear-gradient(to right,blue,cyan,lime,yellow,red);border-radius:4px}#terrainView canvas{touch-action:none;cursor:grab}
+input[readonly]{background:#eef3f1;color:#526970;cursor:not-allowed}

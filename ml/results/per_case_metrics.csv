@@ -1,0 +1,7 @@
+Method,Load case,MAE,Accuracy
+Baseline,Horizontal,0.010017865651526835,1.0
+Baseline,Vertical,0.0,1.0
+Baseline,Combined,0.010017865651526835,1.0
+CatBoost,Horizontal,0.003583990252433302,1.0
+CatBoost,Vertical,3.9988202982610716e-07,1.0
+CatBoost,Combined,0.003583990252433302,1.0

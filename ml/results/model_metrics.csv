@@ -1,0 +1,3 @@
+Method,Test MAE (percentage points),Test selection accuracy
+Baseline,0.005613876403754169,1.0
+CatBoost,0.0020085954519177642,1.0
